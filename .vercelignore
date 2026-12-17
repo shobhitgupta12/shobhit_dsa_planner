@@ -1,0 +1,14 @@
+.env*
+.vercel
+test-results
+tests
+playwright.config.js
+scripts
+tuf-sync/manifest.json
+tuf-sync/worker.js
+tuf-sync/bridge.js
+tuf-sync/sheet.js
+*.log
+README.md
+node_modules
+dist
