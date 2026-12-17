@@ -1,9 +1,10 @@
-import React, { useState } from 'react'
-import { ChevronLeft, ChevronRight, Plus, Trash2, Flag, CalendarCheck2 } from 'lucide-react'
+﻿import React, { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { ChevronLeft, ChevronRight, Plus, Trash2 } from 'lucide-react'
 import { useOS, Btn, Head, Panel, Dialog, Field, Progress, Add, Mark } from './ui'
 import { ProblemSet } from './ProblemSet'
 import { TrackBars, GoalList, Weekly } from './Dashboard'
-import { START, SPRINT, END, goal, tracks } from '../shared/data'
+import { START, SPRINT, END, goal, tracks, courses, courseByCode } from '../shared/data'
 import { range, format, weekday, monday, shift, gap, pct, duration, finished } from '../shared/planner'
 
 export function DayEditor() {
@@ -14,16 +15,25 @@ export function DayEditor() {
     open,
     remove,
     data,
-    modal: { day, add },
+    modal: { day, add, course },
   } = useOS()
   const [plan, set] = useState(() => {
     const p = stats.plan(day)
+    if (course) {
+      const session = { ...goal(), track: course.code, title: course.name, minutes: 15 }
+      return {
+        ...p,
+        rest: false,
+        hours: Math.min(24, (p.rest ? 0 : p.hours) + 0.25),
+        goals: [session, ...p.goals],
+      }
+    }
     return add ? { ...p, rest: false, goals: [...p.goals, goal()] } : p
   })
   const field = { obj: plan, set }
   function adjustHours(next) {
     const hours = Number(next.hours)
-    if (hours > 0 && hours <= 24 && day >= START && day <= SPRINT) {
+    if (!course && hours > 0 && hours <= 24 && day >= START && day <= SPRINT) {
       const original = stats.plan(day, Number(plan.hours))
       const adjusted = stats.plan(day, hours)
       const custom = plan.goals.filter((g) => !['CoreCS', 'MERN', 'DSA'].includes(g.id))
@@ -38,6 +48,7 @@ export function DayEditor() {
       }
     }
     if (
+      !course &&
       day > SPRINT &&
       hours > 0 &&
       hours <= 24 &&
@@ -53,6 +64,12 @@ export function DayEditor() {
       title={'Plan · ' + format(day, { dateStyle: 'full' })}
       onSubmit={() => put('plans', plan.rest ? { ...plan, goals: [], target: 0 } : plan)}
     >
+      {course && (
+        <p>
+          Adding a 15-minute {course.code} session on {format(day)}. The available time includes this
+          extra block, up to 24 hours. Adjust the hours or minutes below.
+        </p>
+      )}
       <Field {...field} label="College commitments or notes" field="commitment" />
       <Field {...field} label="Rest day (clears this day’s goals)" field="rest" type="checkbox" />
       {!plan.rest && (
@@ -81,14 +98,23 @@ export function DayEditor() {
           </div>
           <p>
             Saving pins this day’s targets and goals.{' '}
-            {day >= START && day <= SPRINT
+            {!course && day >= START && day <= SPRINT
               ? 'Changing hours resets the three vacation blocks. A full CS and MERN day needs at least 3½ hours.'
               : ''}
           </p>
           {plan.goals.map((g) => {
             const opts = {
               obj: g,
-              set: (v) => set({ ...plan, goals: plan.goals.map((x) => (x.id === g.id ? v : x)) }),
+              set: (v) => {
+                const selected = courseByCode.get(v.track)
+                if (
+                  selected &&
+                  v.track !== g.track &&
+                  (!g.title || g.title === courseByCode.get(g.track)?.name)
+                )
+                  v.title = selected.name
+                set({ ...plan, goals: plan.goals.map((x) => (x.id === g.id ? v : x)) })
+              },
             }
             return (
               <div key={g.id} className="inset stack">
@@ -139,10 +165,83 @@ export function DayEditor() {
     </Dialog>
   )
 }
+function CollegeSubjects({ day, pick }) {
+  const { data, stats, open } = useOS()
+  const goals = stats.dayStats(day).goals
+  const upcoming = new Map()
+  for (const d of stats.days) {
+    if (d <= day) continue
+    for (const g of stats.plan(d).goals) {
+      if (courseByCode.has(g.track) && !upcoming.has(g.track) && !g.done) upcoming.set(g.track, d)
+    }
+    if (upcoming.size === courses.length) break
+  }
+  return (
+    <Panel
+      className="collegeSubjects"
+      title="College subjects"
+      action={<span className="pill">{courses.reduce((n, c) => n + c.credits, 0)} credits</span>}
+    >
+      <p>
+        {data.settings.rotateCourses === false
+          ? 'Automatic rotation is off. Choose a course to plan a session.'
+          : 'Weekday revision rotates through these subjects from 12 Jan.'}
+      </p>
+      {courses.map((course) => {
+        const { code, name, credits, type } = course
+        const assigned = goals.filter((g) => g.track === code)
+        const next = upcoming.get(code)
+        return (
+          <div key={code} className={'courseRow' + (assigned.length ? ' scheduled' : '')}>
+            <div>
+              <div className="courseMeta">
+                <b>{code}</b>
+                <small>
+                  {credits} credits · {type}
+                </small>
+              </div>
+              <strong>{name}</strong>
+              {assigned.length > 0 ? (
+                <small>
+                  {assigned.every((g) => g.done) ? 'Completed' : 'Scheduled'} ·{' '}
+                  {duration(assigned.reduce((n, g) => n + g.minutes, 0))}
+                </small>
+              ) : (
+                next && (
+                  <button className="link" onClick={() => pick(next)}>
+                    Next · {format(next)} <ChevronRight size={13} />
+                  </button>
+                )
+              )}
+            </div>
+            <button
+              className="secondary"
+              aria-label={(assigned.length ? 'Edit ' : 'Plan ') + code}
+              onClick={() => open('day', { day, course: assigned.length ? undefined : course })}
+            >
+              {assigned.length ? (
+                'Edit'
+              ) : (
+                <>
+                  {' '}
+                  <Plus size={14} /> Plan
+                </>
+              )}
+            </button>
+          </div>
+        )
+      })}
+    </Panel>
+  )
+}
 export function Planner() {
   const { date, stats, open } = useOS()
-  const [day, pick] = useState(date),
-    [mode, set] = useState('Week')
+  const [params, changeParams] = useSearchParams()
+  const requested = params.get('day')
+  const day =
+    /^\d{4}-\d{2}-\d{2}$/.test(requested) && !Number.isNaN(Date.parse(requested)) ? requested : date
+  const pick = (d) => changeParams(d === date ? {} : { day: d }, { replace: true })
+  const [mode, set] = useState('Week')
   const first = day.slice(0, 8) + '01'
   const month = (d) => new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, 1))
   function change(n) {
@@ -157,6 +256,9 @@ export function Planner() {
   return (
     <div className="gridGap">
       <Head title="Study planner" sub="Adjust your time, set goals or take a day off.">
+        <button className="secondary" onClick={() => open('hours')}>
+          Default schedule
+        </button>
         <Add onClick={() => open('day', { day, add: true })}>Add goal</Add>
       </Head>
       <Panel>
@@ -227,20 +329,19 @@ export function Planner() {
             {duration(p.rest ? 0 : p.hours * 60)}
           </p>
           <GoalList day={day} />
-        </Panel>
-        <Panel title="Availability">
-          <p>
-            Vacation sprint ·{' '}
-            {stats.days.includes(day) && day <= SPRINT ? 'Current selection' : 'Until 11 Jan'}
+          <p className="mt-3">
+            {p.rest
+              ? 'Rest day'
+              : day <= SPRINT
+                ? 'Vacation hours apply through 11 Jan.'
+                : weekday(day) === 6
+                  ? 'Sunday includes a weekly review.'
+                  : weekday(day) === 5
+                    ? 'Weekend hours apply.'
+                    : 'College weekday hours apply.'}
           </p>
-          <p className="my-3">
-            College weekdays and weekends have separate time budgets. Sunday includes a weekly review.
-            Edit any date to override the defaults.
-          </p>
-          <button className="secondary" onClick={() => open('hours')}>
-            Adjust default hours
-          </button>
         </Panel>
+        <CollegeSubjects day={day} pick={pick} />
       </div>
       {day >= START && day <= END && <ProblemSet day={day} compact />}
     </div>

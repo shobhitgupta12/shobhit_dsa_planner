@@ -70,6 +70,7 @@ const plan = z.strictObject({
 })
 const dailyTarget = z.int().min(0).max(495)
 const settings = z.strictObject({
+  rotateCourses: z.boolean().optional(),
   pace: z
     .strictObject({
       vacation: dailyTarget,

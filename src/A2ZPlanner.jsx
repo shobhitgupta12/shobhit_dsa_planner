@@ -2,7 +2,7 @@
 import { Link, useSearchParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, SlidersHorizontal, ArrowRight, CalendarRange } from 'lucide-react'
 import { Head, Panel, Progress, useOS, Btn } from './ui'
-import { START, SPRINT, END } from '../shared/data'
+import { START, SPRINT, END, courseByCode } from '../shared/data'
 import { format, shift, range, pct, weekday } from '../shared/planner'
 import { dayType, sheetNumber } from '../shared/a2z'
 import { ProblemSet } from './ProblemSet'
@@ -34,6 +34,7 @@ export default function A2ZPlanner() {
   const days = range(shift(day, -weekday(day)), 7)
   const monthGroups = Object.groupBy(q.schedule, (x) => x.day.slice(0, 7))
   const shortfall = q.unscheduled.length
+  const classes = s.dayStats(day).goals.filter((g) => courseByCode.has(g.track))
   const solved = q.ordered.length - q.pending.length
   return (
     <div className="gridGap">
@@ -100,6 +101,17 @@ export default function A2ZPlanner() {
             </div>
           </div>
           <ProblemSet day={day} />
+          <Link className="upNext" to={day === date ? '/planner' : '/planner?day=' + day}>
+            <span className="grow min-w-0">
+              <small>College subjects · {format(day)}</small>
+              <strong>
+                {classes.length
+                  ? classes.map((g) => (g.done ? '✓ ' : '') + g.track + ' · ' + g.title).join(' / ')
+                  : 'Plan your four electives'}
+              </strong>
+            </span>
+            <ChevronRight size={17} />
+          </Link>
         </div>
         <div className="gridGap">
           <Panel title="Daily targets">

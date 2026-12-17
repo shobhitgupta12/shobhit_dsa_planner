@@ -15,7 +15,32 @@ export const learningSubjects = [
   'Deep learning',
   'AI engineering',
 ]
-export const tracks = ['DSA', 'MERN', 'Core CS', 'Revision', 'Other', ...learningSubjects]
+export const courses = [
+  {
+    code: 'CEE107',
+    name: 'Construction Project Management and Economics',
+    credits: 4,
+    type: 'Elective Course',
+  },
+  { code: 'CEE115', name: 'Disaster Management', credits: 4, type: 'Elective Course' },
+  { code: 'MHN404', name: 'Financial Markets', credits: 3, type: 'HCM Elective Course' },
+  {
+    code: 'CH6004',
+    name: 'Green Chemical Processing and Technologies for Circular Economy',
+    credits: 4,
+    type: 'Open Elective Course',
+  },
+]
+export const courseByCode = new Map(courses.map((c) => [c.code, c]))
+export const tracks = [
+  'DSA',
+  'MERN',
+  'Core CS',
+  'Revision',
+  'Other',
+  ...learningSubjects,
+  ...courseByCode.keys(),
+]
 export const studyField = (item) =>
   learningSubjects.includes(item.subject) ? 'learning' : item.subject ? 'topics' : 'problems'
 export const studyTrack = (item) =>

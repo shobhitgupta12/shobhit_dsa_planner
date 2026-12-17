@@ -789,8 +789,9 @@ export function Modal() {
       return (
         <Editor
           title="Default schedule"
-          initial={data.settings}
+          initial={{ rotateCourses: true, ...data.settings }}
           fields={[
+            ['rotateCourses', 'Rotate college subjects during weekday revision from 12 Jan', 'checkbox'],
             number('sprintHours', 'Vacation hours per day', 24, 0.25),
             number('weekdayHours', 'College weekday hours', 24, 0.25),
             number('weekendHours', 'College weekend hours', 24, 0.25),

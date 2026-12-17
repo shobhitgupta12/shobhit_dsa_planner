@@ -1,4 +1,13 @@
-import { START, SPRINT, END, subjects, platforms, studyTrack, learningSubjects } from './data.js'
+import {
+  START,
+  SPRINT,
+  END,
+  courses,
+  subjects,
+  platforms,
+  studyTrack,
+  learningSubjects,
+} from './data.js'
 import { buildQueue, dailyLimit } from './a2z.js'
 export const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' })
 export const shift = (d, n) => new Date(Date.parse(d) + 86400000 * n).toISOString().slice(0, 10)
@@ -17,6 +26,14 @@ export const duration = (m) =>
     .join(' ') || '0m'
 export const nextDue = (d, n, confidence) =>
   shift(d, confidence <= 2 ? 1 : [1, 3, 7, 14, 30][Math.min(4, n)])
+// Count weekdays since the first college day. Saved plans never change later dates.
+function courseForDay(day) {
+  if (day <= SPRINT || day > END || weekday(day) >= 5) return null
+  const first = shift(SPRINT, 1)
+  const weeks = gap(monday(first), monday(day)) / 7
+  const index = weeks * 5 + weekday(day) - weekday(first)
+  return courses[index % courses.length]
+}
 export function overview(data, date) {
   const { problems, topics, projects, plans, settings: s } = data
   const sheet = problems.filter((p) => p.platform === platforms[0])
@@ -100,9 +117,14 @@ export function overview(data, date) {
       )
       add('MERN', weekend ? 'Catch up on project tasks' : 'Build a MERN project feature', 0.25)
       add('Core CS', 'Revise ' + subjects[Math.abs(gap(START, d)) % 4] + ' concepts', 1 / 6)
+      const course = s.rotateCourses !== false && courseForDay(d)
       add(
-        'Revision',
-        weekday(d) === 6 ? 'Weekly review and catch-up' : 'Review notes and weak spots',
+        course ? course.code : 'Revision',
+        course
+          ? course.name
+          : weekday(d) === 6
+            ? 'Weekly review and catch-up'
+            : 'Review notes and weak spots',
         1 / 12,
       )
     }

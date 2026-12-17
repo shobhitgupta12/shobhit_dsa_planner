@@ -1307,3 +1307,52 @@ aside {
     transition: none !important;
   }
 }
+.courseRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+  padding: 13px 0;
+}
+.courseRow:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.courseRow .secondary {
+  padding: 6px 9px;
+  font-size: 12px;
+  min-width: 64px;
+  justify-content: center;
+}
+.courseRow strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 550;
+  margin: 3px 0;
+  overflow-wrap: anywhere;
+}
+.courseRow .link {
+  font-size: 12px;
+  gap: 2px;
+}
+.courseMeta {
+  display: flex;
+  align-items: baseline;
+  gap: 2px 8px;
+  flex-wrap: wrap;
+}
+.courseMeta b {
+  color: var(--accent);
+  font-size: 12px;
+  letter-spacing: 0.03em;
+}
+.courseMeta small {
+  font-size: 12px;
+}
+.courseRow.scheduled > div > small {
+  color: #6cdebc;
+}
+.collegeSubjects > .between {
+  flex-wrap: wrap;
+}
