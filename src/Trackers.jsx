@@ -558,12 +558,12 @@ export function Projects() {
   )
 }
 export function SettingsPage() {
-  const { open, data, date, signOut } = useOS()
+  const { open, data, date, signOut, busy } = useOS()
   return (
     <div className="gridGap">
       <Head title="Settings" sub="Shobhit Gupta · Personal workspace">
-        {sessionStorage.getItem('prepos-owner') && (
-          <button className="secondary" onClick={signOut}>
+        {signOut && (
+          <button className="secondary" disabled={busy} onClick={signOut}>
             Sign out
           </button>
         )}

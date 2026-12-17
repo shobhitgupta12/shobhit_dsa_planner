@@ -62,7 +62,8 @@ export function createApp(production = false, cloud = false) {
     req.state = doc
     next()
   })
-  const send = (res, doc) => res.json({ data: doc.data, revision: doc.revision })
+  const send = (res, doc) =>
+    res.json({ data: doc.data, revision: doc.revision, ...(cloud && { signedIn: true }) })
   async function save(req, res, payload) {
     const data = workspace.parse(payload)
     if (Buffer.byteLength(JSON.stringify(data)) > 7900000)

@@ -1,6 +1,13 @@
-import mongoose from 'mongoose'
+﻿import mongoose from 'mongoose'
 import { timingSafeEqual } from 'node:crypto'
 import { createApp } from '../server/app.js'
+import {
+  sessionToken,
+  startSession,
+  endSession,
+  resumeSession,
+  clearCookie,
+} from '../server/sessions.js'
 import { starter } from '../server/seed.js'
 import { publicProfile } from '../server/tuf.js'
 
@@ -29,18 +36,34 @@ export default async function handler(req, res) {
     }
   }
   const uri = process.env.MONGODB_URI
-  if (!authorized(req)) {
-    if (!req.headers.authorization && req.method === 'GET' && path === '/api/workspace') {
+  const sessionRoute = path === '/api/session'
+  const workspace = req.method === 'GET' && path === '/api/workspace'
+  const owner = authorized(req)
+  const token = sessionToken(req)
+  const configured = !!uri && process.env.PREPOS_OWNER_KEY?.length >= 32
+  function deny() {
+    if (!req.headers.authorization && workspace) {
       return res
         .status(200)
-        .json({
-          preview: true,
-          configured: !!uri && !!process.env.PREPOS_OWNER_KEY,
-          data: preview,
-          revision: 0,
-        })
+        .json({ preview: true, configured: !!configured, data: preview, revision: 0 })
     }
     return res.status(401).json({ error: 'Sign in with your private workspace key to continue.' })
+  }
+  if (sessionRoute) {
+    if (!['POST', 'DELETE'].includes(req.method))
+      return res.status(405).json({ error: 'Unsupported method.' })
+    if (
+      req.headers['x-prepos'] !== '1' ||
+      (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin')
+    )
+      return res.status(403).json({ error: 'Use the PrepOS sign-in form.' })
+    if (req.method === 'DELETE' && (!token || !configured)) {
+      clearCookie(res)
+      return res.status(200).json({ signedIn: false })
+    }
+    if (req.method === 'POST' && !owner) return deny()
+  } else if (!owner && (req.headers.authorization || !configured || !token)) {
+    return deny()
   }
   if (!uri)
     return res
@@ -55,6 +78,16 @@ export default async function handler(req, res) {
         })
       await connecting
     }
+    if (sessionRoute) {
+      if (req.method === 'DELETE') {
+        await endSession(token)
+        clearCookie(res)
+        return res.status(200).json({ signedIn: false })
+      }
+      await startSession(res, token)
+      return res.status(200).json({ signedIn: true })
+    }
+    if (!owner && !(await resumeSession(res, token, workspace))) return deny()
   } catch {
     return res
       .status(503)

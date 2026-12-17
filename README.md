@@ -65,7 +65,7 @@ The Vercel project is `shobhit-prep-os`. React is built with Vite. The Node func
 1. Connect MongoDB Atlas and use a cluster with access from your Vercel runtime. Give a dedicated database user read/write access only to `shobhit_prep_os`. Use a network policy appropriate for your deployment.
 2. Set `MONGODB_URI` as a sensitive Production variable in [Vercel project settings](https://vercel.com/shobhitgupta12s-projects/shobhit-prep-os/settings/environment-variables). Use the Atlas driver connection string with URL-encoded credentials. Redeploy with `vercel.cmd deploy --prod --yes`.
 3. This deployment already has a sensitive `PREPOS_OWNER_KEY`. Its private copy is in `.vercel/owner-key.txt` on the original computer. Keep it out of source control, chat and screenshots. For a new deployment generate a new random 32-byte hex secret and set it as a sensitive Production variable. Rotate and redeploy if lost or exposed.
-4. Choose **Sign in** on the live site and paste the owner key. It is scoped to the browser tab. Use Settings to sign out. Without Atlas the live site explicitly stays read-only. No data is saved to browser storage as a substitute for MongoDB.
+4. Choose **Sign in** on the live site and paste the owner key. The browser keeps a 90-day HttpOnly session cookie. Opening the workspace renews it at most once a day. Settings → Sign out revokes this browser’s session. Rotating the production owner key invalidates all sessions. Without Atlas the live site explicitly stays read-only. No data is saved to browser storage as a substitute for MongoDB.
 5. Transfer local work using a JSON backup and restore after signing in. Local MongoDB and Atlas are separate unless the local server is also configured with the same Atlas database. There is no automatic merging.
 
 ## Architecture and testing
@@ -75,12 +75,13 @@ React Router, Tailwind, Lucide and Recharts provide the interface. Express and M
 | Route | Methods |
 | --- | --- |
 | `/api/profile`, `/api/health` | GET |
+| `/api/session` (cloud) | POST to sign in, DELETE to sign out |
 | `/api/workspace` | GET or PUT for full restore |
 | `/api/settings` | PUT |
 | `/api/problems`, `/api/topics`, `/api/learning`, `/api/projects`, `/api/plans` | GET or POST |
 | Each collection followed by `/:id` | GET, PUT, DELETE |
 
-Writes require `X-PrepOS: 1`, `If-Match` with the current revision and JSON for requests containing a body. Cloud requests require owner bearer authentication except public profile and starter preview reads. A database outage returns an error and never produces a save confirmation.
+Workspace writes require `X-PrepOS: 1`, `If-Match` with the current revision and JSON for requests containing a body. The browser exchanges the owner key for a session with `POST /api/session`. Both session operations require `X-PrepOS: 1`. Private cloud routes accept a valid session cookie or the owner bearer key. A database outage returns an error and never produces a save confirmation.
 
 ```powershell
 npm.cmd test

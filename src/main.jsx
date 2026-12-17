@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useState, useMemo, useRef } from 'react'
+﻿import React, { lazy, Suspense, useEffect, useState, useMemo, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Routes, Route, NavLink, Navigate, useLocation, Link } from 'react-router-dom'
 import {
@@ -46,10 +46,8 @@ const pages = [
 ]
 async function request(path = 'workspace', opts = {}) {
   let r
-  const key = sessionStorage.getItem('prepos-owner')
-  if (key && path !== 'profile') opts.headers = { ...opts.headers, Authorization: 'Bearer ' + key }
   try {
-    r = await fetch('/api/' + path, opts)
+    r = await fetch('/api/' + path, { ...opts, credentials: 'same-origin', redirect: 'error' })
   } catch {
     throw Error('API unreachable. Check that the Express server is running.')
   }
@@ -73,7 +71,10 @@ function SignIn({ onSubmit }) {
           onChange={(e) => set(e.target.value)}
         />
       </label>
-      <p>Access lasts for this tab. Sign out in Settings.</p>
+      <p>
+        Stay signed in on this browser for 90 days. Using the planner renews your session. On shared
+        devices, sign out in Settings.
+      </p>
     </Dialog>
   )
 }
@@ -107,10 +108,29 @@ function App() {
       .catch((e) => fail(e.message))
   }
   useEffect(() => {
+    // Remove the tab-only key kept by older clients.
+    try {
+      window.sessionStorage.removeItem('prepos-owner')
+    } catch {}
     load()
     const timer = setInterval(() => setDate(today()), 30000)
     return () => clearInterval(timer)
   }, [])
+  useEffect(() => {
+    if (!state?.signedIn) return
+    const reload = () => window.location.reload()
+    const restored = (event) => {
+      if (event.persisted) reload()
+    }
+    const channel =
+      typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('prepos-logout') : null
+    if (channel) channel.onmessage = reload
+    window.addEventListener('pageshow', restored)
+    return () => {
+      window.removeEventListener('pageshow', restored)
+      channel?.close()
+    }
+  }, [state?.signedIn])
   useEffect(() => {
     toggle(false)
     show(null)
@@ -123,23 +143,38 @@ function App() {
     }
   }, [toast])
   async function signIn(key) {
-    sessionStorage.setItem('prepos-owner', key.trim())
     setBusy(true)
+    fail('')
     try {
+      await request('session', {
+        method: 'POST',
+        headers: { 'X-PrepOS': '1', Authorization: 'Bearer ' + key.trim() },
+      })
       const next = await request()
-      if (next.preview) throw Error('Sign-in failed')
+      if (!next.signedIn) throw Error('Allow cookies for this site, then sign in again.')
       update(next)
       close()
     } catch (e) {
-      sessionStorage.removeItem('prepos-owner')
       fail(e.message)
     } finally {
       setBusy(false)
     }
   }
-  function signOut() {
-    sessionStorage.removeItem('prepos-owner')
-    window.location.reload()
+  async function signOut() {
+    if (busy) return
+    setBusy(true)
+    try {
+      await request('session', { method: 'DELETE', headers: { 'X-PrepOS': '1' } })
+      if (typeof BroadcastChannel !== 'undefined') {
+        const channel = new BroadcastChannel('prepos-logout')
+        channel.postMessage('signed-out')
+        channel.close()
+      }
+      window.location.reload()
+    } catch (e) {
+      fail('Could not sign out. ' + e.message)
+      setBusy(false)
+    }
   }
   function open(type, options = {}) {
     fail('')
@@ -207,7 +242,6 @@ function App() {
               <button className="primary" onClick={load}>
                 Retry connection
               </button>
-              {sessionStorage.getItem('prepos-owner') && <button onClick={signOut}>Sign out</button>}
             </>
           )}
         </div>
@@ -231,7 +265,7 @@ function App() {
         fail,
         profile,
         refresh,
-        signOut,
+        signOut: state.signedIn ? signOut : null,
         preview: state.preview,
       }}
     >
